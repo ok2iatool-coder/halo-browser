@@ -1,0 +1,11 @@
+# Compilados y descargas
+dist/
+Navegador/*.exe
+Navegador/*.descarga
+# Firma digital (nunca subir el certificado)
+firma/
+*.pfx
+# Notas privadas del asistente
+CLAUDE.md
+AGENTS.md
+recursos/fondo.jpg
