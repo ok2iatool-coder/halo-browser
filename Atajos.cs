@@ -80,7 +80,7 @@ static class Atajos
         string f = Path.Combine(carpeta, "iconos", d + ".png");
         if (File.Exists(f))
         {
-            try { using (var img = Image.FromFile(f)) b = new Bitmap(img); iconos[d] = b; return b; } catch { }
+            try { using (var img = Image.FromFile(f)) b = Logos.Limpiar(img); iconos[d] = b; return b; } catch { }
         }
         if (pidiendo.Add(d)) Task.Run(() => Descargar(d, f));
         return null;

@@ -129,7 +129,7 @@ class PanelPin : PanelTarjeta
         }
         else
         {
-            titulo = paso == 1 ? (modo == "bienvenida" ? "Bienvenido a Halo" : "Elige un PIN") : "Repite el PIN";
+            titulo = paso == 1 ? (modo == "bienvenida" ? "Bienvenido a Hydrogen" : "Elige un PIN") : "Repite el PIN";
             sub = paso == 1 ? "Elige un PIN de 4 a 8 números para entrar" + (perfil != null && modo == "crear" ? " en " + perfil.Nombre : "")
                             : "Para comprobar que es el mismo";
         }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Drawing;
@@ -477,6 +477,7 @@ class MotorGemini
 // Conversación dibujada a mano: pregunta en negrita, respuesta debajo, "Copiar" bajo cada respuesta. Rueda para desplazar.
 class Charla : Control
 {
+    public Func<Bitmap> Fondo; // fondo de quien la contiene (se pinta el trozo que queda detrás)
     List<Turno> turnos = new List<Turno>();
     int desplazamiento, altoTotal;
     bool pegadoAbajo = true;
@@ -507,7 +508,8 @@ class Charla : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(BackColor);
+        var f = Fondo != null ? Fondo() : null;
+        if (f != null) g.DrawImageUnscaled(f, -Left, -Top); else g.Clear(BackColor);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         int ancho = Width - Tema.P(14);           // deja sitio a la barra de desplazamiento
         if (ancho < 80) return;

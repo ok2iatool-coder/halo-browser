@@ -9,3 +9,7 @@ firma/
 CLAUDE.md
 AGENTS.md
 recursos/fondo.jpg
+
+# Vídeos pesados de la promo (no caben en GitHub) y ajustes locales del asistente
+promo/youtube/
+.claude/

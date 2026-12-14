@@ -1,4 +1,4 @@
-# Halo Browser
+# Hydrogen
 
 Un navegador para Windows ligero y minimalista. Ocupa **1 MB**.
 
@@ -6,9 +6,9 @@ Un navegador para Windows ligero y minimalista. Ocupa **1 MB**.
 
 ## Descargar
 
-Ve a **[Releases](../../releases/latest)** y descarga **HaloSetup.exe**. Se instala en tu usuario, sin pedir permisos de administrador.
+Ve a **[Releases](../../releases/latest)** y descarga **HydrogenSetup.exe**. Se instala en tu usuario, sin pedir permisos de administrador.
 
-¿Sin instalar? Descarga **Halo-portable.zip**, descomprímelo y abre `Halo.exe`.
+¿Sin instalar? Descarga **Hydrogen-portable.zip**, descomprímelo y abre `Halo.exe`.
 
 > Windows puede mostrar "Windows protegió su PC" porque el programa aún no está firmado. Pulsa **Más información → Ejecutar de todas formas**.
 
@@ -35,9 +35,9 @@ Solo hace falta Windows (usa el compilador `csc.exe` de .NET Framework 4, que vi
 
 ```powershell
 .\compilar.ps1     # para probar
-.\publicar.ps1     # crea Halo.exe, HaloSetup.exe y Halo-portable.zip en dist\
+.\publicar.ps1     # crea Halo.exe, HydrogenSetup.exe y Hydrogen-portable.zip en dist\
 ```
 
 ## Licencia
 
-MIT. Halo Browser no tiene relación con Microsoft, Google ni la saga Halo.
+MIT. Hydrogen no tiene relación con Microsoft ni con Google.

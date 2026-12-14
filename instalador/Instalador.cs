@@ -8,28 +8,35 @@ using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Halo Browser - Instalador")]
-[assembly: AssemblyProduct("Halo Browser")]
-[assembly: AssemblyDescription("Instalador de Halo Browser")]
-[assembly: AssemblyCompany("Halo Browser")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyTitle("Hydrogen - Instalador")]
+[assembly: AssemblyProduct("Hydrogen")]
+[assembly: AssemblyDescription("Instalador de Hydrogen")]
+[assembly: AssemblyCompany("Hydrogen")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
-// ───────────────────────── Instalador de Halo Browser ─────────────────────────
-// Un solo archivo (HaloSetup.exe) con el programa dentro. Instala en tu usuario, sin pedir administrador:
-//   %LOCALAPPDATA%\Programs\Halo Browser
-// Uso:  HaloSetup.exe                 → ventana de instalación
-//       HaloSetup.exe /silencioso      → instala sin preguntar  (/dir:"ruta"  /sinaccesos  para pruebas)
+// ───────────────────────── Instalador de Hydrogen ─────────────────────────
+// Un solo archivo (HydrogenSetup.exe) con el programa dentro. Instala en tu usuario, sin pedir administrador:
+//   %LOCALAPPDATA%\Programs\Hydrogen   (o la carpeta de "Halo Browser" si ya estaba instalado con el nombre antiguo)
+// Uso:  HydrogenSetup.exe               → ventana de instalación
+//       HydrogenSetup.exe /silencioso      → instala sin preguntar  (/dir:"ruta"  /sinaccesos  para pruebas)
 //       Desinstalar.exe /desinstalar   → lo quita (tus datos y cuentas se conservan)
 static class Instalador
 {
-    public const string Nombre = "Halo Browser";
+    public const string Nombre = "Hydrogen";
+    const string NombreAntiguo = "Halo Browser";
     const string ClaveDesinstalar = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HaloBrowser";
     static readonly string[] Archivos = { "Halo.exe", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll" };
 
     public static string CarpetaPorDefecto
     {
-        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Nombre); }
+        get
+        {
+            string programas = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+            // Si ya estaba instalado con el nombre antiguo, se actualiza ahí mismo (no queda instalado dos veces)
+            string antigua = Path.Combine(programas, NombreAntiguo);
+            return Directory.Exists(antigua) ? antigua : Path.Combine(programas, Nombre);
+        }
     }
 
     [STAThread]
@@ -74,7 +81,7 @@ static class Instalador
                     }
                     catch (IOException)
                     {
-                        return "Halo Browser está abierto. Ciérralo y vuelve a intentarlo.";
+                        return "Hydrogen está abierto. Ciérralo y vuelve a intentarlo.";
                     }
                 }
             }
@@ -85,6 +92,7 @@ static class Instalador
             string exe = Path.Combine(dir, "Halo.exe");
             if (registrar)
             {
+                QuitarAccesosAntiguos();
                 string menu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Nombre + ".lnk");
                 Acceso(menu, exe, dir);
                 if (escritorio) Acceso(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Nombre + ".lnk"), exe, dir);
@@ -107,6 +115,15 @@ static class Instalador
             return null;
         }
         catch (Exception ex) { return "No se pudo instalar: " + ex.Message; }
+    }
+
+    // Accesos con el nombre antiguo ("Halo Browser.lnk"), en el menú Inicio y en el escritorio
+    static void QuitarAccesosAntiguos()
+    {
+        foreach (var f in new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), NombreAntiguo + ".lnk"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), NombreAntiguo + ".lnk") })
+            try { File.Delete(f); } catch { }
     }
 
     // Acceso directo (.lnk) con WScript.Shell, sin librerías extra
@@ -144,11 +161,11 @@ static class Instalador
     static bool Desinstalar(bool silencioso)
     {
         string dir = Path.GetDirectoryName(Application.ExecutablePath);
-        if (!silencioso && MessageBox.Show("¿Quitar Halo Browser de este equipo?\n\nTus cuentas, contraseñas e historial se conservan por si lo vuelves a instalar.",
+        if (!silencioso && MessageBox.Show("¿Quitar Hydrogen de este equipo?\n\nTus cuentas, contraseñas e historial se conservan por si lo vuelves a instalar.",
                 Nombre, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
         if (Process.GetProcessesByName("Halo").Any(p => { try { return p.MainModule.FileName.StartsWith(dir, StringComparison.OrdinalIgnoreCase); } catch { return false; } }))
         {
-            if (!silencioso) MessageBox.Show("Cierra Halo Browser antes de desinstalarlo.", Nombre, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!silencioso) MessageBox.Show("Cierra Hydrogen antes de desinstalarlo.", Nombre, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return false;
         }
         foreach (var lnk in new[] {
@@ -157,6 +174,7 @@ static class Instalador
             try { File.Delete(lnk); } catch { }
         try { Registry.CurrentUser.DeleteSubKeyTree(ClaveDesinstalar, false); } catch { }
         foreach (var f in Archivos.Concat(new[] { "Halo.nuevo.exe" })) try { File.Delete(Path.Combine(dir, f)); } catch { }
+        QuitarAccesosAntiguos();
         // El desinstalador no puede borrarse a sí mismo mientras corre: lo borra una consola oculta al terminar
         try
         {
@@ -164,7 +182,7 @@ static class Instalador
             { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
         }
         catch { }
-        if (!silencioso) MessageBox.Show("Halo Browser se ha desinstalado.", Nombre, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (!silencioso) MessageBox.Show("Hydrogen se ha desinstalado.", Nombre, MessageBoxButtons.OK, MessageBoxIcon.Information);
         return true;
     }
 }
@@ -239,7 +257,7 @@ class VentanaInstalar : Form
         }
         if (!Instalador.HayMotor())
         {
-            if (MessageBox.Show(this, "Halo Browser necesita el motor WebView2 de Microsoft (el mismo de Edge). ¿Descargarlo e instalarlo ahora?",
+            if (MessageBox.Show(this, "Hydrogen necesita el motor WebView2 de Microsoft (el mismo de Edge). ¿Descargarlo e instalarlo ahora?",
                     Instalador.Nombre, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             try { Process.Start("https://go.microsoft.com/fwlink/p/?LinkId=2124703"); } catch { }
             estado.Text = "Cuando termine de instalarse el motor, pulsa Instalar otra vez.";
@@ -253,7 +271,7 @@ class VentanaInstalar : Form
         if (error != null) { boton.Text = "Instalar"; estado.Text = error; estado.ForeColor = Color.FromArgb(200, 50, 50); return; }
         instalado = true;
         escritorio.Visible = false;
-        estado.Text = "¡Listo! Halo Browser está instalado.";
-        boton.Text = "Abrir Halo Browser";
+        estado.Text = "¡Listo! Hydrogen está instalado.";
+        boton.Text = "Abrir Hydrogen";
     }
 }

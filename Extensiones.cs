@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -237,6 +237,13 @@ class PanelExtensiones : PanelTarjeta
         if (id == null) { estado = "Pega el enlace de una extensión de la Chrome Web Store"; Invalidate(); return; }
         await Trabajar("Instalando…", async p => "Instalada: " + await Extensiones.InstalarDeTienda(p, v.Datos, id));
         enlace.Text = "";
+    }
+
+    // Desde el botón "Añadir a Chrome" de la tienda (Hydrogen intercepta la descarga del paquete)
+    public async void InstalarDeTienda(string id)
+    {
+        if (trabajando) return;
+        await Trabajar("Instalando la extensión…", async p => "Instalada: " + await Extensiones.InstalarDeTienda(p, v.Datos, id));
     }
 
     async void DeCarpeta()

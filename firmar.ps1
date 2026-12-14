@@ -10,4 +10,4 @@ if (-not (Test-Path $pfx)) { "Sin certificado: $archivo queda sin firmar"; retur
 $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1
 if (-not $signtool) { "No se encuentra signtool.exe"; return }
-& $signtool.FullName sign /f $pfx /p $env:HALO_PFX_CLAVE /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Halo Browser" $archivo
+& $signtool.FullName sign /f $pfx /p $env:HALO_PFX_CLAVE /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Hydrogen" $archivo
