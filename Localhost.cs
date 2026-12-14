@@ -46,6 +46,9 @@ static class Servidores
         reloj = new System.Threading.Timer(_ => Escanear(), null, 300, 10000); // cada 10 s: casi no gasta
     }
 
+    // Si se cierra la ventana principal y queda otra, los avisos pasan a esa
+    public static void CambiarVentana(Control ventana) { ui = ventana; }
+
     public static volatile bool Minimizado;
 
     static void Escanear()

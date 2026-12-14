@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyCompany("Hydrogen")]
 [assembly: AssemblyCopyright("Hydrogen")]
 // Versión: súbela en cada publicación (las actualizaciones por internet comparan con la de GitHub)
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 // ───────────────────────── Colores, letras e imágenes ─────────────────────────
 static class Tema
@@ -38,6 +38,18 @@ static class Tema
     public static Font LetraTitulo, LetraPeq, Letra, LetraDir, LetraGrande, Iconos, IconosPeq, IconosVentana, IconosCaja;
     static Image logoClaro, logoOscuro;
     public static Image Logo { get { return Oscuro ? logoOscuro : logoClaro; } }
+    // Icono de la ventana: hydrogen.ico con todos sus tamaños (16…256 px), así la barra de tareas usa el logo nítido
+    static Icon iconoVentana;
+    public static Icon IconoVentana
+    {
+        get
+        {
+            if (iconoVentana == null)
+                try { iconoVentana = new Icon(Assembly.GetExecutingAssembly().GetManifestResourceStream("hydrogen.ico")); }
+                catch { iconoVentana = Icon.FromHandle(new Bitmap(Logo, 32, 32).GetHicon()); }
+            return iconoVentana;
+        }
+    }
 
 
     public static void Aplicar(bool oscuro)
@@ -401,7 +413,8 @@ class Cabecera : Control
     Rectangle rActualizar;
     Rectangle rMas, rMin, rMax, rCerrar, rAtras, rAdelante, rRecargar, rDir, rEstrella, rMenu;
     string zonaRaton, zonaPulsada;
-    int arrastrando = -1, xInicio;   // pestaña que se está arrastrando
+    int arrastrando = -1, xInicio, yInicio;   // pestaña que se está arrastrando
+    FantasmaPestana fantasma;                 // la pestaña "de verdad" que sigue al ratón mientras la arrastras
     bool moviendo;
 
     public Cabecera(Ventana ventana)
@@ -569,6 +582,26 @@ class Cabecera : Control
 
     void MostrarCursor() { if (cursorOculto) { cursorOculto = false; Cursor.Show(); } }
 
+    // Porción bajo el punto sin imán, con algo de margen fuera del borde (para arrastrar con soltura); -1 si no hay
+    int PorcionCruda(Point p)
+    {
+        int n = v.Pestanas.Count;
+        if (!Circulo || n == 0) return -1;
+        float dx = p.X - Centro.X, dy = p.Y - Centro.Y;
+        double dist = Math.Sqrt(dx * dx + dy * dy);
+        if (dist > Radio * 1.6 || dist < RadioCentro * 0.6) return -1;
+        double ang = (Math.Atan2(dy, dx) * 180 / Math.PI + 90 + 360) % 360;
+        return Math.Min(n - 1, (int)(ang / (360.0 / n)));
+    }
+
+    void SoltarFantasma() { if (fantasma != null) { fantasma.Close(); fantasma.Dispose(); fantasma = null; } }
+
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if (!Capture && fantasma != null) { SoltarFantasma(); arrastrando = -1; moviendo = false; Invalidate(); }
+    }
+
     protected override void OnResize(EventArgs e) { base.OnResize(e); Distribuir(); }
 
     // Qué hay bajo el ratón (null = zona vacía de la barra de título, sirve para arrastrar)
@@ -634,14 +667,25 @@ class Cabecera : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         // Arrastrar una pestaña: se recoloca en cuanto el ratón pasa sobre otra
-        if (arrastrando >= 0 && e.Button == MouseButtons.Left && rPest.Count > 1)
+        if (arrastrando >= 0 && e.Button == MouseButtons.Left && arrastrando < v.Pestanas.Count)
         {
-            if (!moviendo && Math.Abs(e.X - xInicio) > Tema.P(6)) moviendo = true;
+            if (!moviendo && Math.Max(Math.Abs(e.X - xInicio), Math.Abs(e.Y - yInicio)) > Tema.P(6))
+            {
+                moviendo = true;
+                QuitarAviso();
+                MostrarCursor();
+                fantasma = new FantasmaPestana(v.Pestanas[arrastrando]);
+                fantasma.Seguir();
+            }
             if (moviendo)
             {
-                int destino = e.X < rPest[0].X ? 0 : e.X >= rPest[rPest.Count - 1].Right ? rPest.Count - 1 : rPest.FindIndex(r => e.X >= r.X && e.X < r.Right);
-                if (destino >= 0 && destino != arrastrando) { v.MoverPestana(arrastrando, destino); arrastrando = destino; }
-                Cursor = Cursors.SizeWE;
+                if (fantasma != null) fantasma.Seguir();
+                int destino = -1;
+                if (Circulo) destino = PorcionCruda(e.Location);          // en el círculo: la porción sobre la que pasas
+                else if (rPest.Count > 1)
+                    destino = e.X < rPest[0].X ? 0 : e.X >= rPest[rPest.Count - 1].Right ? rPest.Count - 1 : rPest.FindIndex(r => e.X >= r.X && e.X < r.Right);
+                if (destino >= 0 && destino != arrastrando) { v.MoverPestana(arrastrando, destino); arrastrando = destino; Invalidate(); }
+                Cursor = Cursors.Default;
                 return;
             }
         }
@@ -695,7 +739,7 @@ class Cabecera : Control
         if (e.Button == MouseButtons.Right && z.StartsWith("tab:")) { MostrarCursor(); v.MenuPestana(int.Parse(z.Substring(4)), this, e.Location); return; }
         if (e.Button != MouseButtons.Left) return;
         zonaPulsada = z;
-        if (z.StartsWith("tab:")) { arrastrando = int.Parse(z.Substring(4)); xInicio = e.X; moviendo = false; v.Activar(arrastrando); }
+        if (z.StartsWith("tab:")) { arrastrando = int.Parse(z.Substring(4)); xInicio = e.X; yInicio = e.Y; moviendo = false; v.Activar(arrastrando); }
         else if (z == "dir") { Dir.Focus(); }
         Invalidate();
     }
@@ -705,9 +749,19 @@ class Cabecera : Control
         string z = Zona(e.Location), p = zonaPulsada;
         zonaPulsada = null;
         bool soltada = moviendo;
+        int cual = arrastrando;
         arrastrando = -1; moviendo = false;
+        SoltarFantasma();
         Invalidate();
-        if (soltada) { Cursor = Cursors.Default; return; } // terminó de arrastrar: no es un clic
+        if (soltada)
+        {
+            // Terminó de arrastrar. Si la soltaste fuera de la ventana o bajando a la web, se va a otra ventana (como en Chrome)
+            Cursor = Cursors.Default;
+            var c = Cursor.Position;
+            bool lejos = !v.Bounds.Contains(c) || e.Y > Height + Tema.P(50) || e.Y < -Tema.P(40);
+            if (lejos && cual >= 0) v.SacarPestana(cual, c);
+            return;
+        }
         if (z == null || z != p) return;
         if (v.Bloqueado && z != "cerrar" && z != "min" && z != "max" && z != "actualizar") return;
         var w = v.Actual.Web != null ? v.Actual.Web.CoreWebView2 : null;
@@ -960,6 +1014,59 @@ class Cabecera : Control
 }
 
 // ───────────────────────── Pantalla de inicio (nativa: no usa el motor web) ─────────────────────────
+// La pestaña que va pegada al ratón mientras la arrastras: con su logo y su título, como una pestaña de verdad
+class FantasmaPestana : Form
+{
+    readonly Pestana t;
+    public FantasmaPestana(Pestana pestana)
+    {
+        t = pestana;
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        TopMost = true;
+        DoubleBuffered = true;
+        BackColor = Tema.Barra;
+        Opacity = 0.94;
+        int ancho = Math.Min(Tema.P(240), Math.Max(Tema.P(150), TextRenderer.MeasureText(t.Titulo ?? "", Tema.Letra).Width + Tema.P(62)));
+        Size = new Size(ancho, Tema.P(40));
+    }
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+    // Sin foco, fuera de Alt-Tab, con sombra y dejando pasar el ratón
+    protected override CreateParams CreateParams
+    {
+        get { var cp = base.CreateParams; cp.ClassStyle |= 0x20000; cp.ExStyle |= 0x08000000 | 0x80 | 0x20; return cp; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int valor, int tam);
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        try { int esquinas = 2; DwmSetWindowAttribute(Handle, 33, ref esquinas, 4); } catch { }
+    }
+
+    // Se coloca con el ratón agarrando la pestaña por la izquierda, como en Chrome
+    public void Seguir()
+    {
+        var c = Cursor.Position;
+        Location = new Point(c.X - Tema.P(24), c.Y - Height / 2);
+        if (!Visible) Show();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        using (var p = new Pen(Tema.Linea)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        int ic = Tema.P(16);
+        Logos.Dibujar(g, t.Icono ?? Tema.Logo, new Rectangle(Tema.P(14), (Height - ic) / 2, ic, ic));
+        TextRenderer.DrawText(g, t.Titulo, Tema.Letra, new Rectangle(Tema.P(40), 0, Width - Tema.P(52), Height), Tema.Texto,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+    }
+}
+
 class Inicio : Control
 {
     public readonly TextBox Busca = new TextBox();
@@ -1458,35 +1565,92 @@ class Ventana : Form
             var d = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(json);
             Version nueva;
             if (!Version.TryParse(((d["tag_name"] as string) ?? "").TrimStart('v', 'V'), out nueva) || nueva <= Version) return;
-            string url = null;
+            string url = null, urlFirma = null;
             foreach (var a in (System.Collections.IEnumerable)d["assets"])
             {
                 var asset = a as Dictionary<string, object>;
-                if (asset != null && string.Equals(asset["name"] as string, "Halo.exe", StringComparison.OrdinalIgnoreCase)) url = asset["browser_download_url"] as string;
+                if (asset == null) continue;
+                if (string.Equals(asset["name"] as string, "Halo.exe", StringComparison.OrdinalIgnoreCase)) url = asset["browser_download_url"] as string;
+                if (string.Equals(asset["name"] as string, "Halo.exe.firma", StringComparison.OrdinalIgnoreCase)) urlFirma = asset["browser_download_url"] as string;
             }
-            if (url == null) return;
+            if (url == null || urlFirma == null) return;   // sin firma no se instala nada
             // ¿Ya está descargada esa versión?
             if (File.Exists(ExeNuevo))
             {
                 Version ya;
                 if (Version.TryParse(System.Diagnostics.FileVersionInfo.GetVersionInfo(ExeNuevo).FileVersion ?? "", out ya) && ya >= nueva) return;
             }
-            string tmp = ExeNuevo + ".descarga";
+            string tmp = ExeNuevo + ".descarga", firma;
             using (var w = new System.Net.WebClient())
             {
                 w.Headers[System.Net.HttpRequestHeader.UserAgent] = "HydrogenBrowser/" + Version;
+                firma = await w.DownloadStringTaskAsync(urlFirma);
                 await w.DownloadFileTaskAsync(url, tmp);
             }
+            // Seguridad: solo vale si está firmado con nuestra clave (aunque alguien entrara en el GitHub, no podría colar otro programa)
+            if (!FirmaValida(File.ReadAllBytes(tmp), firma)) { File.Delete(tmp); return; }
             // Comprobación: tiene que ser Halo y de esa versión
             var vi = System.Diagnostics.FileVersionInfo.GetVersionInfo(tmp);
             Version bajada;
-            if (vi.FileDescription != Nombre || !Version.TryParse(vi.FileVersion ?? "", out bajada) || bajada < nueva) { File.Delete(tmp); return; }
+            // (El nombre puede ser "Hydrogen" o el antiguo "Halo Browser": lo que de verdad vale es la firma de arriba)
+            if ((vi.FileDescription != Nombre && vi.FileDescription != "Halo Browser") || !Version.TryParse(vi.FileVersion ?? "", out bajada) || bajada < nueva) { File.Delete(tmp); return; }
             File.Copy(tmp, ExeNuevo, true);
             File.Delete(tmp);
             File.SetLastWriteTimeUtc(ExeNuevo, DateTime.UtcNow); // más nuevo que el actual: sale "Actualizar"
             MirarVersion();
         }
         catch { }
+    }
+
+    void TomarPapel()
+    {
+        if (IsDisposed) return;
+        Principal = true;
+        Servidores.Cambio += (todos, nuevos) =>
+        {
+            if (IsDisposed || !Principal) return;
+            inicio.Invalidate();
+            if (!Config.AbrirLocalhost || Bloqueado) return;
+            foreach (var srv in nuevos.Where(x => x.DeClaude))
+                if (!Pestanas.Any(t => EsDelPuerto(t.Url, srv.Puerto))) NuevaPestana(srv.Url);
+        };
+        Servidores.CambiarVentana(this);
+        vigilaVersion.Tick += (s, e) => MirarVersion();
+        vigilaVersion.Start();
+        MirarVersion();
+        if (IsHandleCreated) AddClipboardFormatListener(Handle);
+    }
+
+    // Saca una pestaña a otra ventana: a la que haya bajo el ratón, o a una nueva
+    public void SacarPestana(int i, Point donde)
+    {
+        if (Bloqueado || i < 0 || i >= Pestanas.Count) return;
+        var t = Pestanas[i];
+        string url = t.Url;
+        var otra = Todas.FirstOrDefault(x => x != this && x.Visible && !x.Bloqueado && x.WindowState != FormWindowState.Minimized && x.Bounds.Contains(donde));
+        if (otra != null) { otra.NuevaPestana(string.IsNullOrEmpty(url) ? null : url); otra.Activate(); }
+        else if (Pestanas.Count > 1) Abrir(string.IsNullOrEmpty(url) ? null : url, donde);
+        else return;   // es la única pestaña y no hay otra ventana debajo: se queda donde está
+        if (Pestanas.Count > 1) CerrarPestana(Pestanas.IndexOf(t));
+        else Close();  // era la única: la ventana se va con ella
+    }
+
+    // Clave pública de las actualizaciones. La privada está solo en el PC de quien publica (firma\actualizaciones.xml).
+    const string ClaveModulo = "3mTf2QBCAotyCbce26cmJYNsM+fVypR5hphTSLHaxTE8RCmzIdJY1XIgMK+vSHOnBaF83x6GwKs+GIWif+Ygx8ntPJ8D9SPyrF4U+f6Qun4NdJlh/wd5A0qq6zFHWfB6rbKjDhgIB633CT7ZX188wWktqKrqvLCKdTcACfWZKlcDShGReq5eg8aXWlSElYsGraE0GMYSWLyMED/82cuqC1bpts709gYCkukJ2jyWRd+2/PHrJxey0yxJGbWC/N9t3y0+ehg5Fl5dALf/7m/Vl4kYZKTfvKG/VR7EVMvxEPwuF0W5EF4cdY5yt+2cSGS54GfYzRUFqxp8IhngW6o2oWtDzyYiBI/QncRJmubghEar19bjArdm//qAC5h6XzjlyxNvkjLY+41Ryloyx3RLKvKhda//ZsXPbWRQM4NRomtxk+majVRkaFxbFYEptYdKF4AfG4KeK64eRNJnGlXGagYlSov8y9A8DullSL25rWnqtbUcDEBFJSntGMKCTXbx";
+    const string ClaveExponente = "AQAB";
+
+    // ¿El archivo está firmado (RSA-SHA256) con nuestra clave?
+    public static bool FirmaValida(byte[] datos, string firmaB64)
+    {
+        try
+        {
+            using (var rsa = new RSACng())
+            {
+                rsa.ImportParameters(new RSAParameters { Modulus = Convert.FromBase64String(ClaveModulo), Exponent = Convert.FromBase64String(ClaveExponente) });
+                return rsa.VerifyData(datos, Convert.FromBase64String((firmaB64 ?? "").Trim()), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            }
+        }
+        catch { return false; }
     }
 
     // ── Actualizaciones ──
@@ -1527,7 +1691,9 @@ class Ventana : Form
             var l = new List<string> { "token=" + token, "activa=" + Activa, "perfil=" + Config.Perfil, "bloqueado=" + (Bloqueado ? "1" : "0") };
             var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             l.Add("ventana=" + (Maximizada ? "1" : "0") + "," + r.X + "," + r.Y + "," + r.Width + "," + r.Height);
+            // Las pestañas de todas las ventanas (al volver quedan juntas en una)
             foreach (var t in Pestanas) l.Add("pestana=" + t.Url);
+            foreach (var o in Todas.Where(x => x != this)) foreach (var t in o.Pestanas) if (!o.Bloqueado && !string.IsNullOrEmpty(t.Url)) l.Add("pestana=" + t.Url);
             File.WriteAllLines(Path.Combine(datos, "restaurar.txt"), l);
             // La versión nueva espera a que este se cierre, se copia encima y se abre
             var inst = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ExeNuevo,
@@ -1535,6 +1701,7 @@ class Ventana : Form
             AllowSetForegroundWindow(inst.Id); // para que la ventana nueva salga delante, como la de ahora
         }
         catch { Actualizando = false; cab.Invalidate(); return; }
+        foreach (var o in Todas.Where(x => x != this).ToList()) o.Close();
         Close(); // cierre con cuidado: guarda sesiones y espera al motor
     }
 
@@ -1561,10 +1728,38 @@ class Ventana : Form
 
     Dictionary<string, string> restaurar;
 
-    public Ventana()
+    // ── Varias ventanas ──
+    // La primera es la "principal": vigila actualizaciones, servidores locales y el portapapeles.
+    // Las demás (al sacar una pestaña o con Ctrl+N) comparten el mismo motor, cuentas y sesiones.
+    public static readonly List<Ventana> Todas = new List<Ventana>();
+    readonly bool secundaria;
+    readonly string urlInicial;
+    public bool Principal { get; private set; }
+
+    public static Ventana Abrir(string url, Point? donde)
     {
+        var w = new Ventana(url, donde);
+        w.Show();
+        w.Activate();
+        return w;
+    }
+
+    public Ventana() : this(null, null) { }
+
+    public Ventana(string url, Point? donde)
+    {
+        secundaria = Todas.Count > 0;
+        urlInicial = url;
+        Principal = !secundaria;
+        Todas.Add(this);
+        FormClosed += (s, e) =>
+        {
+            Todas.Remove(this);
+            if (Todas.Count == 0) Application.ExitThread();
+            else if (Principal) { Principal = false; Todas[0].TomarPapel(); }   // otra ventana pasa a ser la principal
+        };
         var argv = Environment.GetCommandLineArgs();
-        if (argv.Length > 2 && argv[1] == "--restaurar") restaurarToken = argv[2];
+        if (!secundaria && argv.Length > 2 && argv[1] == "--restaurar") restaurarToken = argv[2];
         Text = "Nueva pestaña - " + Nombre;
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
@@ -1575,8 +1770,17 @@ class Ventana : Form
         datos = Environment.GetEnvironmentVariable("NAV_DATOS");
         if (string.IsNullOrEmpty(datos)) datos = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NavegadorSimple");
-        Claves.Copiar(Path.Combine(datos, "EBWebView")); // antes de arrancar el motor, que bloquea el archivo
-        restaurar = LeerRestaurar();
+        if (!secundaria) Claves.Copiar(Path.Combine(datos, "EBWebView")); // antes de arrancar el motor, que bloquea el archivo
+        restaurar = secundaria ? null : LeerRestaurar();
+        if (donde.HasValue)
+        {
+            // Ventana sacada de una pestaña: aparece donde la soltaste
+            StartPosition = FormStartPosition.Manual;
+            Size = new Size(Tema.P(1100), Tema.P(700));
+            var area = Screen.FromPoint(donde.Value).WorkingArea;
+            Location = new Point(Math.Max(area.X, Math.Min(donde.Value.X - Tema.P(60), area.Right - Width)),
+                                 Math.Max(area.Y, Math.Min(donde.Value.Y - Tema.P(20), area.Bottom - Height)));
+        }
         if (restaurar != null)
         {
             // Misma posición y tamaño que antes de actualizar
@@ -1605,17 +1809,20 @@ class Ventana : Form
             });
         }
         try { favoritos.AddRange(File.ReadAllLines(Path.Combine(datos, "favoritos.txt"))); } catch { }
-        primeraVez = !File.Exists(Path.Combine(datos, "ajustes.txt")) && !File.Exists(Path.Combine(datos, "perfiles.txt"));
-        Config.Leer(datos);
-        Perfiles.Leer(datos);
-        Historial.Cargar(datos, Config.Perfil);
-        Atajos.Cargar(datos);
-        Portapapeles.Iniciar(datos);
-        ClaveApi.Iniciar(datos);
+        if (!secundaria)
+        {
+            primeraVez = !File.Exists(Path.Combine(datos, "ajustes.txt")) && !File.Exists(Path.Combine(datos, "perfiles.txt"));
+            Config.Leer(datos);
+            Perfiles.Leer(datos);
+            Historial.Cargar(datos, Config.Perfil);
+            Atajos.Cargar(datos);
+            Portapapeles.Iniciar(datos);
+            ClaveApi.Iniciar(datos);
+        }
         FormClosing += (s, e) => CerrarConCuidado(e);
         Tema.Aplicar(LeerTema());
         BackColor = Tema.Barra;
-        Icon = Icon.FromHandle(new Bitmap(Tema.Logo, 32, 32).GetHicon());
+        Icon = Tema.IconoVentana;   // el de la molécula, con todos sus tamaños (barra de tareas nítida)
 
         contenido = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Inicio };
         Gemini = new MotorGemini(this, contenido);
@@ -1634,9 +1841,15 @@ class Ventana : Form
         Shown += (s, e) =>
         {
             Activar(0);
+            if (secundaria)
+            {
+                if (!string.IsNullOrEmpty(urlInicial)) Navegar(urlInicial);
+                return;
+            }
             // Servidores locales: se muestran en el inicio y los nuevos de Claude se abren solos
             Servidores.Cambio += (todos, nuevos) =>
             {
+                if (IsDisposed || !Principal) return;
                 inicio.Invalidate();
                 if (!Config.AbrirLocalhost || Bloqueado) return;
                 foreach (var srv in nuevos.Where(x => x.DeClaude))
@@ -1833,6 +2046,17 @@ class Ventana : Form
         if (cerrandoMotor) return;
         cerrandoMotor = true;
         Hide();
+        if (Todas.Any(x => x != this && !x.cerrandoMotor && !x.IsDisposed))
+        {
+            // Quedan otras ventanas: el motor sigue para ellas; esta solo guarda y suelta sus webs
+            try { await Task.WhenAny(GuardarSesion(), Task.Delay(3000)); } catch { }
+            QuitarMotorOculto();
+            foreach (var t in Pestanas)
+                if (t.Web != null) { contenido.Controls.Remove(t.Web); t.Web.Dispose(); t.Web = null; }
+            motorCerrado = true;
+            BeginInvoke((Action)Close);
+            return;
+        }
         // Primero se guardan las cookies de sesión (como mucho 3 segundos)
         try { await Task.WhenAny(GuardarSesion(), Task.Delay(3000)); } catch { }
         Action salir = () => { if (motorCerrado) return; motorCerrado = true; BeginInvoke((Action)Close); };
@@ -1851,7 +2075,7 @@ class Ventana : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        AddClipboardFormatListener(Handle); // para guardar las imágenes que copies (Portapapeles)
+        if (!secundaria) AddClipboardFormatListener(Handle); // para guardar las imágenes que copies (Portapapeles)
         int esquinas = 2; DwmSetWindowAttribute(Handle, 33, ref esquinas, 4);
         int oscuro = Tema.Oscuro ? 1 : 0; DwmSetWindowAttribute(Handle, 20, ref oscuro, 4);
         SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0020 | 0x0002 | 0x0001 | 0x0004);
@@ -2267,7 +2491,15 @@ class Ventana : Form
         return preparando;
     }
 
+    static Task<CoreWebView2Environment> entornoComun;   // un solo motor para todas las ventanas
+
     async Task CrearEntorno()
+    {
+        if (entornoComun == null) entornoComun = CrearEntornoComun(datos);
+        entorno = await entornoComun;
+    }
+
+    static async Task<CoreWebView2Environment> CrearEntornoComun(string datos)
     {
         string flags = "--disable-sync --disable-background-networking " +
             "--disable-component-update --disable-default-apps --disable-breakpad " +
@@ -2285,7 +2517,7 @@ class Ventana : Form
             ",DeviceBoundSessions,EnableBoundSessionCredentials,EnableBoundSessionCredentialsSoftwareKeysForManualTesting";
         string puerto = Environment.GetEnvironmentVariable("NAV_PUERTO");
         if (!string.IsNullOrEmpty(puerto)) flags += " --remote-debugging-port=" + puerto;
-        entorno = await CoreWebView2Environment.CreateAsync(null, datos,
+        return await CoreWebView2Environment.CreateAsync(null, datos,
             new CoreWebView2EnvironmentOptions(flags) { AreBrowserExtensionsEnabled = true });
     }
 
@@ -2996,6 +3228,8 @@ class Ventana : Form
         var t = Pestanas[i];
         var m = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new ColoresMenu()), Font = Tema.Letra, ShowImageMargin = false, BackColor = Tema.Barra, ForeColor = Tema.Texto };
         m.Items.Add("Nueva pestaña", null, (s, e) => NuevaPestana(null));
+        var mover = m.Items.Add("Mover a una ventana nueva", null, (s, e) => SacarPestana(Pestanas.IndexOf(t), new Point(Left + Tema.P(60), Top + Tema.P(60))));
+        mover.Enabled = Pestanas.Count > 1 && !Bloqueado;
         m.Items.Add("Recargar", null, (s, e) =>
         {
             if (t.Web != null && t.Web.CoreWebView2 != null) t.Web.CoreWebView2.Reload();
@@ -3044,8 +3278,15 @@ class Ventana : Form
 
     Color FondoWeb() { return Tema.Oscuro ? Tema.Inicio : Color.White; }
 
+    static bool propagandoTema;
     public void CambiarTema(bool oscuro)
     {
+        if (!propagandoTema)
+        {
+            propagandoTema = true;
+            try { foreach (var o in Todas.ToList()) if (o != this && !o.IsDisposed) o.CambiarTema(oscuro); }
+            finally { propagandoTema = false; }
+        }
         Tema.Aplicar(oscuro);
         Config.Oscuro = oscuro;
         Config.Guardar();
@@ -3072,7 +3313,7 @@ class Ventana : Form
             // Webs como YouTube solo cambian de tema al recargar; las que están sonando no se tocan
             if (!w.IsDocumentPlayingAudio && !t.Suspendida) w.Reload();
         }
-        Icon = Icon.FromHandle(new Bitmap(Tema.Logo, 32, 32).GetHicon());
+        Icon = Tema.IconoVentana;   // el de la molécula, con todos sus tamaños (barra de tareas nítida)
     }
 
     // ── Configuración ──
@@ -3204,6 +3445,7 @@ class Ventana : Form
     // Cierra todas las pestañas y pide el PIN. Al acertarlo se entra en el perfil de ese PIN.
     public void Bloquear(string pista)
     {
+        foreach (var o in Todas.Where(x => x != this).ToList()) o.Close();
         Historial.Guardar();
         QuitarMotorOculto();
         foreach (var t in Pestanas)
@@ -3323,6 +3565,7 @@ class Ventana : Form
     public void CambiarPerfil(string id)
     {
         if (id == Config.Perfil) return;
+        foreach (var o in Todas.Where(x => x != this).ToList()) o.Close();
         Historial.Guardar();
         QuitarMotorOculto();
         foreach (var t in Pestanas)
@@ -3560,6 +3803,7 @@ class Ventana : Form
 
         // Pestañas y ventanas
         m.Items.Add(Opcion("Nueva pestaña", "", "Ctrl+T", () => NuevaPestana(null)));
+        m.Items.Add(Opcion("Nueva ventana", "\uE737", "Ctrl+N", () => Abrir(null, null)));
         m.Items.Add(Opcion("Duplicar pestaña", "", "", () => NuevaPestana(t.Url), web));
         m.Items.Add(Opcion("Cerrar pestaña", "", "Ctrl+W", () => CerrarPestana(Activa)));
         m.Items.Add(new ToolStripSeparator());
@@ -3710,6 +3954,7 @@ class Ventana : Form
         if (k == (Keys.Control | Keys.OemMinus) || k == (Keys.Control | Keys.Subtract)) { Zoom(-1); return true; }
         if (k == (Keys.Control | Keys.D0) || k == (Keys.Control | Keys.NumPad0)) { Zoom(0); return true; }
         if (k == (Keys.Control | Keys.T)) { NuevaPestana(null); return true; }
+        if (k == (Keys.Control | Keys.N)) { Abrir(null, null); return true; }
         if (k == (Keys.Control | Keys.W)) { CerrarPestana(Activa); return true; }
         if (k == (Keys.Control | Keys.Tab)) { Activar((Activa + 1) % Pestanas.Count); return true; }
         if (k == (Keys.Control | Keys.Shift | Keys.Tab)) { Activar((Activa + Pestanas.Count - 1) % Pestanas.Count); return true; }
@@ -3733,7 +3978,9 @@ class Ventana : Form
         Application.SetCompatibleTextRenderingDefault(false);
         using (var g = Graphics.FromHwnd(IntPtr.Zero)) Tema.S = g.DpiX / 96f;
         Tema.Cargar();
-        Application.Run(new Ventana());
+        var primera = new Ventana();
+        primera.Show();
+        Application.Run();   // termina cuando se cierra la última ventana
     }
 
     // Lo ejecuta la versión nueva (Navegador.nuevo.exe): espera a que se cierre la vieja, se copia encima y la abre
